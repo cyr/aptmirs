@@ -32,7 +32,7 @@ impl Default for Verifier {
 }
 
 impl Verifier {
-    pub fn build(num_threads: u8) -> Self {
+    pub fn build(num_threads: u8, print: bool) -> Self {
         let (sender, receiver) = bounded(1024);
 
         let mut tasks = Vec::with_capacity(num_threads as usize);
@@ -58,7 +58,10 @@ impl Verifier {
                         Ok(true) => task_progress.files.inc_success(1),
                         Ok(false) => {
                             task_progress.files.inc_failed(1);
-                            eprintln!("checksum failed: {}", task.paths.first().unwrap());
+
+                            if print {
+                                println!("{}", task.paths.first().unwrap());
+                            }
                         }
                         Err(e) => {
                             if let MirsError::Download { .. } = e
@@ -68,6 +71,10 @@ impl Verifier {
                             }
 
                             task_progress.files.inc_skipped(1);
+                            
+                            if print {
+                                println!("{}", task.paths.first().unwrap());
+                            }
                         }
                     }
                 }

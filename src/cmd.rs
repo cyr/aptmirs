@@ -31,7 +31,14 @@ pub enum Cmd {
         mtime: bool,
     },
     /// Verifies the downloaded mirror(s) against the mirror configuration and outputs a report
-    Verify,
+    Verify {
+        #[clap(
+            short,
+            long,
+            help = "Prints the files that are missing or corrupt"
+        )]
+        print: bool
+    },
     /// Removes unreferenced files in the downloaded mirror(s)  
     Prune {
         #[clap(
@@ -53,7 +60,7 @@ impl Display for Cmd {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Cmd::Mirror { .. } => f.write_str("Mirroring"),
-            Cmd::Verify => f.write_str("Verifying"),
+            Cmd::Verify { .. } => f.write_str("Verifying"),
             Cmd::Prune { .. } => f.write_str("Pruning"),
         }
     }
@@ -77,8 +84,8 @@ impl Cmd {
                 let ctxs = Context::<PruneState>::create(opts, cli_opts, dry_run)?;
                 self.run_all(ctxs).await;
             }
-            Cmd::Verify => {
-                let ctxs = Context::<VerifyState>::create(opts, cli_opts)?;
+            Cmd::Verify { print } => {
+                let ctxs = Context::<VerifyState>::create(opts, cli_opts, print)?;
                 self.run_all(ctxs).await;
             }
         }

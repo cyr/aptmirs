@@ -93,8 +93,9 @@ impl Context<VerifyState> {
     pub fn create(
         opts: Vec<MirrorOpts>,
         cli_opts: Arc<CliOpts>,
+        print: bool,
     ) -> Result<Vec<(VerifyContext, Vec<VerifyDynStep>)>> {
-        let verifier = Verifier::build(cli_opts.dl_threads);
+        let verifier = Verifier::build(cli_opts.dl_threads, print);
 
         opts.into_iter()
             .map(|o| {
