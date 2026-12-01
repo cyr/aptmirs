@@ -73,24 +73,24 @@ impl Cmd {
         cli_opts: Arc<CliOpts>,
         pgp_key_store: Arc<PgpKeyStore>,
         apt_auth: Vec<AptAuth>,
-    ) -> Result<()> {
-        match self {
+    ) -> Result<i32> {
+        let exit_code = match self {
             Cmd::Mirror { mtime } => {
                 let ctxs =
                     Context::<MirrorState>::create(opts, cli_opts, pgp_key_store, mtime, apt_auth)?;
-                self.run_all(ctxs).await;
+                self.run_all(ctxs).await
             }
             Cmd::Prune { dry_run } => {
                 let ctxs = Context::<PruneState>::create(opts, cli_opts, dry_run)?;
-                self.run_all(ctxs).await;
+                self.run_all(ctxs).await
             }
             Cmd::Verify { print } => {
                 let ctxs = Context::<VerifyState>::create(opts, cli_opts, print)?;
-                self.run_all(ctxs).await;
+                self.run_all(ctxs).await
             }
-        }
+        };
 
-        Ok(())
+        Ok(exit_code)
     }
 
     async fn run<T: CmdState<Result = R>, R: CmdResult>(
@@ -118,16 +118,30 @@ impl Cmd {
     async fn run_all<T: CmdState<Result = R>, R: CmdResult>(
         self,
         ctxs: Vec<ContextWithSteps<T, R>>,
-    ) {
+    ) -> i32 {
+
+        let mut exit_code = 0;
+
         for (ctx, steps) in ctxs {
             log(format!("{self} {}", ctx.state));
             let result = self.run(ctx, steps).await;
+            
+            let res_exit_code = result.exit_code();
+
+            if res_exit_code < exit_code {
+                exit_code = res_exit_code;
+            }
+
             log(result.to_string());
         }
+
+        exit_code
     }
 }
 
-pub trait CmdResult: Display {}
+pub trait CmdResult: Display {
+    fn exit_code(&self) -> i32;
+}
 
 pub trait CmdState: Display + Sized {
     type Result;

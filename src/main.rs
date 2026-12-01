@@ -38,12 +38,15 @@ async fn main() -> Result<()> {
             .await
     };
 
-    if let Err(e) = result {
-        println!("FATAL: {e}");
-        exit(-1)
+    match result {
+        Ok(v) => {
+            exit(v)
+        },
+        Err(e) => {
+            println!("FATAL: {e}");
+            exit(-3)
+        }
     }
-
-    Ok(())
 }
 
 #[derive(Parser)]

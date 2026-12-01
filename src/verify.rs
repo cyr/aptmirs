@@ -45,7 +45,16 @@ impl Display for VerifyResult {
     }
 }
 
-impl CmdResult for VerifyResult {}
+impl CmdResult for VerifyResult {
+    fn exit_code(&self) -> i32 {
+        match self {
+            VerifyResult::Done { corrupt_files: 1.., .. } => -2,
+            VerifyResult::Done { missing_files: 1.., .. } => -2,
+            VerifyResult::Done { missing_files: 0, corrupt_files: 0, .. } => 0,
+            VerifyResult::Error(..) => -1,
+        }
+    }
+}
 
 #[derive(Default)]
 pub struct VerifyState {

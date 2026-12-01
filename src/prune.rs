@@ -54,7 +54,14 @@ impl Display for PruneResult {
     }
 }
 
-impl CmdResult for PruneResult {}
+impl CmdResult for PruneResult {
+    fn exit_code(&self) -> i32 {
+        match self {
+            PruneResult::Pruned { .. } => 0,
+            PruneResult::Error(..) => -1,
+        }
+    }
+}
 
 #[derive(Default)]
 pub struct PruneState {

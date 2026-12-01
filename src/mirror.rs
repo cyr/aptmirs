@@ -66,7 +66,17 @@ impl Display for MirrorResult {
     }
 }
 
-impl CmdResult for MirrorResult {}
+impl CmdResult for MirrorResult {
+    fn exit_code(&self) -> i32 {
+        match self {
+            MirrorResult::NewRelease { .. } |
+            MirrorResult::ReleaseUnchanged |
+            MirrorResult::IrrelevantChanges |
+            MirrorResult::ReleaseUnchangedButIncomplete => 0,
+            MirrorResult::Error(..) => -1,
+        }
+    }
+}
 
 #[derive(Default)]
 pub struct MirrorState {
