@@ -87,7 +87,8 @@ options. There are three operations: `mirror`, `prune` and `verify`.
   run with `--dry-run`, which will only print the files that are unreferenced instead of deleting
   them.
 * `verify`: Verifies a downloaded mirror using the configuration as source of truth, and makes
-  sure that all files match their referenced checksum.
+  sure that all files match their referenced checksum. Verify can be run with `--print`, which will
+  print any invalid or missing files to stdout.
 
 ### Command options
 
