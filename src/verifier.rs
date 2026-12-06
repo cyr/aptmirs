@@ -48,14 +48,41 @@ impl Verifier {
                 let mut buf = vec![0u8; 1024 * 1024];
 
                 while let Ok(task) = task_receiver.recv().await {
+                    let count = (task.paths.len() + 1) as u64;
                     match verify_file(&mut buf, task.clone(), |downloaded| {
                         task_progress.bytes.inc_success(downloaded);
                     })
                     .await
                     {
-                        Ok(true) => task_progress.files.inc_success(1),
-                        _ => {
-                            task_progress.files.inc_failed(1);
+                        Ok(true) => task_progress.files.inc_success(count),
+                        Ok(false) => {
+                            task_progress.files.inc_failed(count);
+
+                            if print {
+                                println!("{}", task.primary_path);
+
+                                for path in &task.paths {
+                                    println!("{path}");
+                                }
+                            }
+                        }
+                        Err(MirsError::Io(e)) => {
+                            if let std::io::ErrorKind::NotFound = e.kind() {
+                                task_progress.files.inc_skipped(count);
+                            } else {
+                                task_progress.files.inc_failed(count);
+                            }
+
+                            if print {
+                                println!("{}", task.primary_path);
+
+                                for path in &task.paths {
+                                    println!("{path}");
+                                }
+                            }
+                        },
+                        Err(_) => {
+                            task_progress.files.inc_failed(count);
 
                             if print {
                                 println!("{}", task.primary_path);
@@ -91,11 +118,13 @@ impl Verifier {
             verified_set.insert(verify_task.primary_path.clone());
         }
 
+        let count = (verify_task.paths.len() + 1) as u64;
+
         if let Some(size) = verify_task.size {
             self.progress.bytes.inc_total(size);
         }
 
-        self.progress.files.inc_total(1);
+        self.progress.files.inc_total(count);
 
         self.sender.send(verify_task).await?;
 
