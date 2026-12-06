@@ -1,4 +1,4 @@
-use std::{fmt::Display, process::exit, sync::Arc};
+use std::{fmt::Display, process::ExitCode, sync::Arc};
 
 use clap::Parser;
 use cmd::Cmd;
@@ -24,29 +24,27 @@ mod verifier;
 mod verify;
 
 #[tokio::main]
-async fn main() -> Result<()> {
+async fn main() -> ExitCode {
     let cli_opts = Arc::new(CliOpts::parse());
 
-    let result = {
-        let opts = read_config(&cli_opts.config).await?;
-        let pgp_key_store = Arc::new(PgpKeyStore::try_from(&cli_opts)?);
-        let apt_auth = apt_auth::read_auth(&cli_opts).await?;
-
-        cli_opts
-            .command()
-            .execute(opts, cli_opts, pgp_key_store, apt_auth)
-            .await
-    };
-
-    match result {
-        Ok(v) => {
-            exit(v)
-        },
+    match run_command(cli_opts).await {
+        Ok(v) => v,
         Err(e) => {
             println!("FATAL: {e}");
-            exit(-3)
+            ExitCode::FAILURE
         }
     }
+}
+
+async fn run_command(cli_opts: Arc<CliOpts>) -> Result<ExitCode> {
+    let opts = read_config(&cli_opts.config).await?;
+    let pgp_key_store = Arc::new(PgpKeyStore::try_from(cli_opts.as_ref())?);
+    let apt_auth = apt_auth::read_auth(&cli_opts).await?;
+
+    cli_opts
+        .command()
+        .execute(opts, cli_opts, pgp_key_store, apt_auth)
+        .await
 }
 
 #[derive(Parser)]

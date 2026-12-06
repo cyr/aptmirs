@@ -1,3 +1,4 @@
+use std::process::ExitCode;
 use std::{collections::BTreeMap, fmt::Display, sync::Arc};
 
 use ahash::HashMap;
@@ -55,10 +56,10 @@ impl Display for PruneResult {
 }
 
 impl CmdResult for PruneResult {
-    fn exit_code(&self) -> i32 {
+    fn exit_code(&self) -> ExitCode {
         match self {
-            PruneResult::Pruned { .. } => 0,
-            PruneResult::Error(..) => -1,
+            PruneResult::Pruned { .. } => ExitCode::SUCCESS,
+            PruneResult::Error(..) => ExitCode::FAILURE,
         }
     }
 }

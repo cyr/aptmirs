@@ -21,10 +21,10 @@ pub struct PgpKeyStore {
     sub_key_ids: BTreeMap<String, Arc<SignedPublicSubKey>>,
 }
 
-impl TryFrom<&Arc<CliOpts>> for PgpKeyStore {
+impl TryFrom<&CliOpts> for PgpKeyStore {
     type Error = MirsError;
 
-    fn try_from(value: &Arc<CliOpts>) -> Result<Self> {
+    fn try_from(value: &CliOpts) -> Result<Self> {
         if let Some(key_path) = &value.pgp_key_path {
             Ok(PgpKeyStore::build_from_path(key_path)?)
         } else {

@@ -13,10 +13,11 @@ use tokio::{
 use crate::{
     config::MirrorOpts,
     error::{MirsError, Result},
+    metadata::metadata_file::MetadataPair,
     progress::Progress,
 };
 
-use super::{FilePath, checksum::Checksum, metadata_file::MetadataFile};
+use super::{FilePath, checksum::Checksum};
 
 #[derive(Debug)]
 pub struct Release {
@@ -339,13 +340,13 @@ impl ReleaseFileIterator {
 }
 
 impl Iterator for ReleaseFileIterator {
-    type Item = (MetadataFile, FileEntry);
+    type Item = MetadataPair;
 
     fn next(&mut self) -> Option<Self::Item> {
         self.release
             .files
             .pop_first()
-            .map(|(path, file_entry)| (path.into(), file_entry))
+            .map(|(path, file_entry)| MetadataPair(path.into(), file_entry))
     }
 }
 

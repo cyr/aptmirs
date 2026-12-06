@@ -48,32 +48,21 @@ impl Verifier {
                 let mut buf = vec![0u8; 1024 * 1024];
 
                 while let Ok(task) = task_receiver.recv().await {
-                    let file_size = task.size;
-
                     match verify_file(&mut buf, task.clone(), |downloaded| {
                         task_progress.bytes.inc_success(downloaded);
                     })
                     .await
                     {
                         Ok(true) => task_progress.files.inc_success(1),
-                        Ok(false) => {
+                        _ => {
                             task_progress.files.inc_failed(1);
 
                             if print {
-                                println!("{}", task.paths.first().unwrap());
-                            }
-                        }
-                        Err(e) => {
-                            if let MirsError::Download { .. } = e
-                                && let Some(size) = file_size
-                            {
-                                task_progress.bytes.inc_skipped(size);
-                            }
+                                println!("{}", task.primary_path);
 
-                            task_progress.files.inc_skipped(1);
-                            
-                            if print {
-                                println!("{}", task.paths.first().unwrap());
+                                for path in &task.paths {
+                                    println!("{path}");
+                                }
                             }
                         }
                     }
@@ -93,15 +82,13 @@ impl Verifier {
 
     pub async fn queue(&self, verify_task: Arc<VerifyTask>) -> Result<()> {
         {
-            let path = verify_task.paths.first().unwrap();
-
             let mut verified_set = self.verified_set.lock().await;
 
-            if verified_set.contains(path) {
+            if verified_set.contains(&verify_task.primary_path) {
                 return Ok(());
             }
 
-            verified_set.insert(path.clone());
+            verified_set.insert(verify_task.primary_path.clone());
         }
 
         if let Some(size) = verify_task.size {
@@ -128,28 +115,24 @@ async fn verify_file<F>(
 where
     F: FnMut(u64),
 {
-    for path in &verify_task.paths {
-        let mut file = tokio::fs::File::open(path).await?;
+    if verify_task.size.is_none_or(|v| v > 0) {
+        let mut file = tokio::fs::File::open(&verify_task.primary_path).await?;
+        let mut hasher = verify_task.checksum.create_hasher();
 
-        if verify_task.size.is_none_or(|v| v > 0) {
-            let mut hasher = verify_task.checksum.create_hasher();
-
-            loop {
-                match file.read(buf).await {
-                    Ok(0) => break,
-                    Ok(n) => {
-                        progress_cb(n as u64);
-                        hasher.consume(&buf[..n]);
-                    }
-                    Err(e) => return Err(e.into()),
+        loop {
+            match file.read(buf).await? {
+                0 => break,
+                n => {
+                    progress_cb(n as u64);
+                    hasher.consume(&buf[..n]);
                 }
             }
+        }
 
-            let checksum = hasher.compute();
+        let checksum = hasher.compute();
 
-            if verify_task.checksum != checksum {
-                return Ok(false);
-            }
+        if verify_task.checksum != checksum {
+            return Ok(false);
         }
     }
 
@@ -160,6 +143,7 @@ where
 pub struct VerifyTask {
     pub size: Option<u64>,
     pub checksum: Checksum,
+    pub primary_path: FilePath,
     pub paths: Vec<FilePath>,
 }
 
@@ -172,7 +156,8 @@ impl TryFrom<IndexFileEntry> for VerifyTask {
             checksum: value.checksum.ok_or_else(|| MirsError::VerifyTask {
                 path: FilePath(value.path.clone()),
             })?,
-            paths: vec![FilePath(value.path)],
+            primary_path: FilePath(value.path),
+            paths: Vec::new(),
         })
     }
 }

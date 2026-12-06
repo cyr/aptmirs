@@ -5,6 +5,7 @@ use compact_str::format_compact;
 use tokio::{runtime::Handle, task::spawn_blocking};
 
 use crate::error::Result;
+use crate::metadata::metadata_file::MetadataPair;
 use crate::metadata::repository::{get_rooted_release_files, pick_release};
 use crate::{
     context::Context,
@@ -12,7 +13,7 @@ use crate::{
     metadata::{
         FilePath,
         metadata_file::{MetadataFile, deduplicate_metadata},
-        release::{FileEntry, Release},
+        release::Release,
     },
     mirror::verify_and_prune,
     step::{Step, StepResult},
@@ -57,29 +58,31 @@ impl Step<VerifyState> for Verify {
 
         let by_hash = release.acquire_by_hash();
 
-        let mut metadata: Vec<(MetadataFile, FileEntry)> = release.into_iter().collect();
+        let mut metadata: Vec<MetadataPair> = release.into_iter().collect();
 
-        for (metadata_file, file_entry) in &mut metadata {
+        for MetadataPair(metadata_file, file_entry) in &mut metadata {
             metadata_file.prefix_with(dist_root.as_str());
 
             let size = file_entry.size;
-            let (checksum, primary, ..) = file_entry.into_paths(metadata_file.path(), by_hash)?;
+            let (checksum, primary_path, paths) =
+                file_entry.into_paths(metadata_file.path(), by_hash)?;
 
             ctx.state
                 .verifier
                 .queue(Arc::new(VerifyTask {
                     size: Some(size),
                     checksum: checksum.ok_or_else(|| MirsError::VerifyTask {
-                        path: primary.clone(),
+                        path: primary_path.clone(),
                     })?,
-                    paths: vec![primary],
+                    primary_path,
+                    paths,
                 }))
                 .await?;
         }
 
         let mut metadata = metadata
             .into_iter()
-            .map(|(v, _)| v)
+            .map(|MetadataPair(v, _)| v)
             .filter(MetadataFile::is_index)
             .collect();
 

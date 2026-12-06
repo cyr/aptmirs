@@ -5,6 +5,7 @@ use async_trait::async_trait;
 use compact_str::format_compact;
 
 use crate::error::Result;
+use crate::metadata::metadata_file::MetadataPair;
 use crate::metadata::repository::{get_rooted_release_files, pick_release};
 use crate::{
     context::Context,
@@ -12,7 +13,7 @@ use crate::{
     metadata::{
         FilePath,
         metadata_file::{MetadataFile, deduplicate_metadata},
-        release::{FileEntry, Release},
+        release::Release,
         repository::Repository,
     },
     mirror::verify_and_prune,
@@ -57,13 +58,13 @@ impl Step<PruneState> for Inventory {
 
             let by_hash = release.acquire_by_hash();
 
-            let mut metadata: Vec<(MetadataFile, FileEntry)> = release.into_iter().collect();
+            let mut metadata: Vec<MetadataPair> = release.into_iter().collect();
 
             for f in release_files {
                 add_valid_metadata_file(&progress, &mut state.files, &f, None, repo);
             }
 
-            for (metadata_file, file_entry) in &mut metadata {
+            for MetadataPair(metadata_file, file_entry) in &mut metadata {
                 metadata_file.prefix_with(dist_root.as_str());
 
                 let size = file_entry.size;
@@ -78,7 +79,7 @@ impl Step<PruneState> for Inventory {
 
             let mut metadata = metadata
                 .into_iter()
-                .map(|(v, _)| v)
+                .map(|MetadataPair(v, _)| v)
                 .filter(MetadataFile::is_index)
                 .collect();
 

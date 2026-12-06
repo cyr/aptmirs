@@ -1,3 +1,4 @@
+use std::process::ExitCode;
 use std::{fmt::Display, path::Path, sync::Arc};
 
 use debian_installer::DownloadDebianInstaller;
@@ -67,13 +68,13 @@ impl Display for MirrorResult {
 }
 
 impl CmdResult for MirrorResult {
-    fn exit_code(&self) -> i32 {
+    fn exit_code(&self) -> ExitCode {
         match self {
-            MirrorResult::NewRelease { .. } |
-            MirrorResult::ReleaseUnchanged |
-            MirrorResult::IrrelevantChanges |
-            MirrorResult::ReleaseUnchangedButIncomplete => 0,
-            MirrorResult::Error(..) => -1,
+            MirrorResult::NewRelease { .. }
+            | MirrorResult::ReleaseUnchanged
+            | MirrorResult::IrrelevantChanges
+            | MirrorResult::ReleaseUnchangedButIncomplete => ExitCode::SUCCESS,
+            MirrorResult::Error(..) => ExitCode::FAILURE,
         }
     }
 }

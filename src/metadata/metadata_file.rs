@@ -3,12 +3,18 @@ use std::sync::Arc;
 use ahash::{HashMap, HashMapExt};
 use compact_str::{CompactString, ToCompactString, format_compact};
 
-use crate::{Result, config::MirrorOpts, error::MirsError};
+use crate::{Result, config::MirrorOpts, error::MirsError, metadata::release::FileEntry};
 
 use super::{
     FilePath, IndexFileEntryIterator, diff_index_file::DiffIndexFile, packages_file::PackagesFile,
     sources_file::SourcesFile, sum_file::SumFile,
 };
+
+pub trait CanonicalMetadata {
+    fn extension(&self) -> Option<PackageExtension>;
+    fn canonical_path(&self) -> FilePath;
+    fn inner(&self) -> &MetadataFile;
+}
 
 #[derive(Debug)]
 pub enum MetadataFile {
@@ -17,6 +23,49 @@ pub enum MetadataFile {
     DiffIndex(FilePath),
     SumFile(FilePath),
     Other(FilePath),
+}
+
+impl CanonicalMetadata for MetadataFile {
+    fn extension(&self) -> Option<PackageExtension> {
+        self.path().extension().map(PackageExtension::from)
+    }
+
+    fn canonical_path(&self) -> FilePath {
+        match self {
+            MetadataFile::Sources(file_path) | MetadataFile::Packages(file_path) => {
+                let stem = file_path.file_stem();
+                let parent = file_path.parent().unwrap_or("");
+                FilePath(format_compact!("{parent}/{stem}"))
+            }
+            MetadataFile::SumFile(file_path) => {
+                let path = file_path.parent().unwrap();
+                FilePath(path.to_compact_string())
+            }
+            MetadataFile::DiffIndex(file_path) | MetadataFile::Other(file_path) => {
+                file_path.clone()
+            }
+        }
+    }
+
+    fn inner(&self) -> &MetadataFile {
+        self
+    }
+}
+
+pub struct MetadataPair(pub MetadataFile, pub FileEntry);
+
+impl CanonicalMetadata for MetadataPair {
+    fn extension(&self) -> Option<PackageExtension> {
+        self.0.extension()
+    }
+
+    fn canonical_path(&self) -> FilePath {
+        self.0.canonical_path()
+    }
+
+    fn inner(&self) -> &MetadataFile {
+        &self.0
+    }
 }
 
 impl MetadataFile {
@@ -50,27 +99,6 @@ impl MetadataFile {
 
     pub fn is_index(&self) -> bool {
         !matches!(self, Self::Other(_))
-    }
-
-    pub fn extension(&self) -> Option<PackageExtension> {
-        self.path().extension().map(PackageExtension::from)
-    }
-
-    pub fn canonical_path(&self) -> FilePath {
-        match self {
-            MetadataFile::Sources(file_path) | MetadataFile::Packages(file_path) => {
-                let stem = file_path.file_stem();
-                let parent = file_path.parent().unwrap_or("");
-                FilePath(format_compact!("{parent}/{stem}"))
-            }
-            MetadataFile::SumFile(file_path) => {
-                let path = file_path.parent().unwrap();
-                FilePath(path.to_compact_string())
-            }
-            MetadataFile::DiffIndex(file_path) | MetadataFile::Other(file_path) => {
-                file_path.clone()
-            }
-        }
     }
 
     pub fn exists(&self) -> bool {
@@ -159,30 +187,33 @@ pub fn is_sources_file(path: &FilePath) -> bool {
     path.file_stem() == "Sources"
 }
 
-pub fn deduplicate_metadata(files: Vec<MetadataFile>) -> Vec<MetadataFile> {
-    let mut map: HashMap<FilePath, MetadataFile> = HashMap::with_capacity(files.capacity() * 2);
+pub fn deduplicate_metadata<T>(vec: Vec<T>) -> Vec<T>
+where
+    T: CanonicalMetadata,
+{
+    let mut map: HashMap<FilePath, T> = HashMap::new();
 
-    for file in files {
-        let canonical = file.canonical_path();
+    for meta in vec {
+        let canonical = meta.canonical_path();
 
-        match &file {
+        match &meta.inner() {
             MetadataFile::Packages(..) | MetadataFile::Sources(..) => {
                 if let Some(old) = map.get_mut(&canonical) {
-                    if file.extension() >= old.extension() {
-                        *old = file;
+                    if meta.extension() >= old.extension() {
+                        *old = meta;
                     }
 
                     continue;
                 }
             }
             MetadataFile::SumFile(sum_file) => {
-                if let Some(old_file) = map.get_mut(&canonical) {
-                    let MetadataFile::SumFile(old) = old_file else {
+                if let Some(current) = map.get_mut(&canonical) {
+                    let MetadataFile::SumFile(current_file) = current.inner() else {
                         panic!("implementation error; non-sumfile being compared to sumfile")
                     };
 
-                    if is_sumfile_preferred(old.file_name(), sum_file.file_name()) {
-                        *old_file = file;
+                    if is_sumfile_preferred(current_file.file_name(), sum_file.file_name()) {
+                        *current = meta;
                     }
 
                     continue;
@@ -191,7 +222,7 @@ pub fn deduplicate_metadata(files: Vec<MetadataFile>) -> Vec<MetadataFile> {
             MetadataFile::DiffIndex(..) | MetadataFile::Other(..) => (),
         }
 
-        map.insert(canonical, file);
+        map.insert(canonical, meta);
     }
 
     map.into_values().collect()

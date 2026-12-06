@@ -1,3 +1,4 @@
+use std::process::ExitCode;
 use std::{fmt::Display, sync::Arc};
 
 use tokio::sync::Mutex;
@@ -46,12 +47,20 @@ impl Display for VerifyResult {
 }
 
 impl CmdResult for VerifyResult {
-    fn exit_code(&self) -> i32 {
+    fn exit_code(&self) -> ExitCode {
         match self {
-            VerifyResult::Done { corrupt_files: 1.., .. } => -2,
-            VerifyResult::Done { missing_files: 1.., .. } => -2,
-            VerifyResult::Done { missing_files: 0, corrupt_files: 0, .. } => 0,
-            VerifyResult::Error(..) => -1,
+            VerifyResult::Done {
+                corrupt_files: 1.., ..
+            } => ExitCode::FAILURE,
+            VerifyResult::Done {
+                missing_files: 1.., ..
+            } => ExitCode::FAILURE,
+            VerifyResult::Done {
+                missing_files: 0,
+                corrupt_files: 0,
+                ..
+            } => ExitCode::SUCCESS,
+            VerifyResult::Error(..) => ExitCode::FAILURE,
         }
     }
 }

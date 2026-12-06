@@ -1,3 +1,4 @@
+use std::process::ExitCode;
 use std::{fmt::Display, sync::Arc};
 
 use clap::Parser;
@@ -32,12 +33,8 @@ pub enum Cmd {
     },
     /// Verifies the downloaded mirror(s) against the mirror configuration and outputs a report
     Verify {
-        #[clap(
-            short,
-            long,
-            help = "Prints the files that are missing or corrupt"
-        )]
-        print: bool
+        #[clap(short, long, help = "Prints the files that are missing or corrupt")]
+        print: bool,
     },
     /// Removes unreferenced files in the downloaded mirror(s)  
     Prune {
@@ -73,7 +70,7 @@ impl Cmd {
         cli_opts: Arc<CliOpts>,
         pgp_key_store: Arc<PgpKeyStore>,
         apt_auth: Vec<AptAuth>,
-    ) -> Result<i32> {
+    ) -> Result<ExitCode> {
         let exit_code = match self {
             Cmd::Mirror { mtime } => {
                 let ctxs =
@@ -118,17 +115,16 @@ impl Cmd {
     async fn run_all<T: CmdState<Result = R>, R: CmdResult>(
         self,
         ctxs: Vec<ContextWithSteps<T, R>>,
-    ) -> i32 {
-
-        let mut exit_code = 0;
+    ) -> ExitCode {
+        let mut exit_code = ExitCode::SUCCESS;
 
         for (ctx, steps) in ctxs {
             log(format!("{self} {}", ctx.state));
             let result = self.run(ctx, steps).await;
-            
+
             let res_exit_code = result.exit_code();
 
-            if res_exit_code < exit_code {
+            if res_exit_code == ExitCode::FAILURE {
                 exit_code = res_exit_code;
             }
 
@@ -140,7 +136,7 @@ impl Cmd {
 }
 
 pub trait CmdResult: Display {
-    fn exit_code(&self) -> i32;
+    fn exit_code(&self) -> ExitCode;
 }
 
 pub trait CmdState: Display + Sized {
